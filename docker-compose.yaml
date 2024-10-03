@@ -1,0 +1,68 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:12.20-alpine3.20
+    env_file:
+      - ./db/.env
+    ports:
+      - "5433:5432" # Vincular a porta 5433 da máquina host com a 5432 do container
+    networks:
+      - "app-network"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready", "-d", "app_db"]
+      interval: 30s
+      timeout: 60s
+      retries: 5
+      start_period: 80s
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    profiles:
+      - prod
+    depends_on:
+      - app-prod
+    ports:
+      - "80:80" #bind da 80 da máquina para a 80 do container
+    networks:
+      - "app-network"
+
+  app-dev:
+      build:
+        context: ./app
+      env_file:
+        - ./app/.env
+      ports:
+        - 8080:8080
+      networks:
+        - app-network
+      volumes:
+        - ./app:/app
+      depends_on:
+        db:
+          condition: service_healthy
+      profiles:
+        - dev
+  app-prod:
+    build:
+      context: ./app
+      dockerfile: DockerfileProd
+    env_file:
+      - ./app/.env
+    networks:
+      - app-network
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles:
+      - prod
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  db_data:
